@@ -31,10 +31,16 @@ struct FColor
     uint8 B;
 ```
 
-G, R and A follow in that order. The struct has no custom make function in 5.8, so the Python wrapper's generic initialiser assigns positional arguments in property order (`PyWrapperStruct.cpp:371`, with the parameter list built from the properties at 1533). The call stored b=255, g=209, r=153. `FLinearColor` is declared R, G, B, A and takes 0 to 1, and that's what the scripts use:
+G, R and A follow in that order. The struct has no custom make function in 5.8, so the Python wrapper's generic initialiser assigns positional arguments in property order (`PyWrapperStruct.cpp:371`, with the parameter list built from the properties at 1533). The call stored b=255, g=209, r=153. `FLinearColor` is declared R, G, B, A and takes 0 to 1, and the scripts switched to it:
 
 ```python
 light.set_light_color(unreal.LinearColor(1.0, 0.82, 0.60, 1.0))
+```
+
+That cured the blue and still isn't the colour the rig asked for. `SetLightColor` has a second parameter, `bSRGB`, which defaults to true (`LightComponent.h:296`), and the function stores `NewLightColor.ToFColor(bSRGB)` (`LightComponent.cpp:1132`). So 0.82 and 0.60 are taken as linear and encoded to sRGB, which comes out at about (255, 234, 203): warm, but a good deal paler than 255, 209, 153. To store those bytes, turn the conversion off; `ToFColor(false)` is a rounded quantise (`Color.h:867`), so the values are just the bytes over 255. Keeping the default and passing the linear equivalents, 1.0, 0.638 and 0.319, lands on the same bytes. Both are from source and arithmetic, not run:
+
+```python
+light.set_light_color(unreal.LinearColor(1.0, 0.82, 0.60, 1.0), False)
 ```
 
 Keyword arguments on `unreal.Color` should be safe as well, since the parameters are named after the properties (from source, not run).
@@ -58,9 +64,9 @@ d = {str(k): v for k, v in (asset.get_editor_property("clips") or {}).items()}
 
 Writing the str-keyed dict back with `set_editor_property` works.
 
-## 23. LOD triangle counts come out as exact halves of LOD 0, whatever you authored
+## 23. LODs built from mesh descriptions ignore the triangles you authored
 
-Trees I'd had authored at 792, 442, 196 and 152 triangles shipped at 792, 396, 198 and 99. Grass blades meant to be 49, 15, 4 shipped 49, 49, 49. A prop came out 39999, 20000, 9999, 4999 against 39999, 12000, 3499, 899. All of them were built in C++ from mesh descriptions.
+Trees I'd had authored at 792, 442, 196 and 152 triangles shipped at 792, 396, 198 and 99, exact halves of LOD 0. A prop came out 39999, 20000, 9999, 4999 against 39999, 12000, 3499, 899, each within one triangle of 0.5, 0.25 and 0.125 of LOD 0. Grass blades meant to be 49, 15, 4 shipped 49, 49, 49, which isn't halving at all; why those didn't reduce I don't know, and the fix below sorted them out with the rest. All of them were built in C++ from mesh descriptions.
 
 ```cpp
 // Engine/Private/StaticMesh.cpp:5995
@@ -118,7 +124,7 @@ src = unreal.load_asset(SRC)
 dup = unreal.AssetToolsHelpers.get_asset_tools().duplicate_asset(name, folder, src)
 ```
 
-`spawn_actor_from_object(mesh, ...)` on the `EditorActorSubsystem` logged "No actor was spawned" and returned None. The call goes through the level viewport's placement path (`TryPlacingActorFromObject`, `EditorActorSubsystem.cpp:140`); which precondition fails without a viewport is cause unknown. Spawning by class and assigning the mesh worked, with `eas` the `EditorActorSubsystem`:
+`spawn_actor_from_object(mesh, ...)` on the `EditorActorSubsystem` logged "No actor was spawned" and returned None. The call goes through the level viewport's placement path (`TryPlacingActorFromObject`, `EditorActorSubsystem.cpp:140`). I don't know which precondition fails without a viewport. Spawning by class and assigning the mesh worked, with `eas` the `EditorActorSubsystem`:
 
 ```python
 a = eas.spawn_actor_from_class(unreal.StaticMeshActor, loc, rot)
@@ -129,8 +135,6 @@ if not c.set_static_mesh(sm):
 
 ## 35. "The process cannot access the file because it is being used by another process" on a log
 
-Versions for this one: Windows PowerShell 5.1.26100.9818, PowerShell 7.6.10, Git for Windows 2.55.0. The table was re-run against scratch files.
-
 A long job appended progress lines to a log with `Add-Content`, and the agent watched the log with `tail -F` from Git Bash. Every append after that failed with an IOException. The job kept running, and the "done" line the next step was waiting for never got written. The explanation I accepted at the time was that msys `tail` opens the file without write sharing. It doesn't hold up:
 
 | Writer | Reader holding the file | Result |
@@ -140,6 +144,8 @@ A long job appended progress lines to a log with `Add-Content`, and the agent wa
 | [IO.File]::AppendAllText, PowerShell 5.1 | tail -F | OK |
 | Add-Content, PowerShell 5.1 | .NET FileStream opened Read, sharing ReadWrite | IOException |
 | Add-Content, PowerShell 7.6.10 | same FileStream | OK |
+
+Re-run against scratch files with Windows PowerShell 5.1.26100.9818, PowerShell 7.6.10 and Git for Windows 2.55.0.
 
 A reader that explicitly shares read and write still breaks it, and a different append call from the same 5.1 process works under `tail`. It's `Add-Content` in Windows PowerShell 5.1 that won't open a file something else has open for reading. `tail` was the bystander. Writers that have to stay on 5.1 append like this:
 
@@ -193,7 +199,7 @@ The six above are linked. The rest are in the guide.
 
 21. [Lights set from Python are blue when they should be warm](#21-lights-set-from-python-are-blue-when-they-should-be-warm)
 22. [dict.pop and "in" silently miss on a map read from a property](#22-dictpop-and-in-silently-miss-on-a-map-read-from-a-property)
-23. [LOD triangle counts come out as exact halves of LOD 0, whatever you authored](#23-lod-triangle-counts-come-out-as-exact-halves-of-lod-0-whatever-you-authored)
+23. [LODs built from mesh descriptions ignore the triangles you authored](#23-lods-built-from-mesh-descriptions-ignore-the-triangles-you-authored)
 24. get_editor_subsystem returns None in the commandlet
 25. A mesh built from mesh descriptions has no collision
 26. [new_level, duplicate_asset and spawn_actor_from_object return False or None, and the script carries on](#26-new_level-duplicate_asset-and-spawn_actor_from_object-return-false-or-none-and-the-script-carries-on)
@@ -221,7 +227,7 @@ The six above are linked. The rest are in the guide.
 39. Control characters appear in paths written by a generated script
 40. A six-line edit shows as 356 changed lines
 
-### Seven small ones in a table
+### Seven small ones
 
 41. Only the first value of a comma-separated command-line argument is read
 42. Only the first console command in -ExecCmds runs
@@ -231,4 +237,8 @@ The six above are linked. The rest are in the guide.
 46. Shared PowerShell script broke for every caller after a small edit
 47. D8021 invalid numeric argument, or C2487 in an exported class
 
-The other 41, with the scripts and code files that go with them: https://sealeycraft8.gumroad.com/l/ue5-ai-agent-traps
+The other 41, with the scripts and code files that go with them, are in the full guide ($19): https://sealeycraft8.gumroad.com/l/ue5-ai-agent-traps
+
+## License
+
+The text is CC BY 4.0 and the code snippets are MIT; the lines quoted from Unreal Engine source are Epic's and aren't covered by either. Details in [LICENSE](LICENSE).
