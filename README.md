@@ -1,6 +1,6 @@
 # Unreal Engine 5.8 agent traps: six of 47
 
-These are six entries from a guide of 47, written after four months (August to November 2026) of driving Unreal Engine 5.8 headless with a coding agent on one Windows 11 PC. Engine causes are quoted by file and line from the 5.8.3 launcher source (changelist 58210709), and "from source, not run" marks something I read in the engine but never ran. The full guide is [Forty-seven traps, most of them silent: Unreal Engine 5.8 driven by a coding agent on Windows](https://sealeycraft8.gumroad.com/l/ue5-ai-agent-traps).
+These are six entries from a guide of 47, written after four months (August to November 2026) of driving Unreal Engine 5.8 headless with a coding agent on one Windows 11 PC. Engine causes are quoted by file and line from the 5.8.3 launcher source (changelist 58210709), and "from source, not run" marks something I read in the engine but never ran. The full guide is [Forty-seven traps, most of them silent: Unreal Engine 5.8 driven by a coding agent on Windows](https://tegridyreporanch.gumroad.com/l/ue5-ai-agent-traps).
 
 ## 16. The cook fails with exit 25 after cooking every asset
 
@@ -237,7 +237,7 @@ The six above are linked. The rest are in the guide.
 46. Shared PowerShell script broke for every caller after a small edit
 47. D8021 invalid numeric argument, or C2487 in an exported class
 
-The other 41, with the scripts and code files that go with them, are in the full guide ($19): https://sealeycraft8.gumroad.com/l/ue5-ai-agent-traps
+The other 41, with the scripts and code files that go with them, are in the full guide ($19): https://tegridyreporanch.gumroad.com/l/ue5-ai-agent-traps
 
 ## License
 
