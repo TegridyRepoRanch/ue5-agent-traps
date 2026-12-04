@@ -37,7 +37,7 @@ G, R and A follow in that order. The struct has no custom make function in 5.8, 
 light.set_light_color(unreal.LinearColor(1.0, 0.82, 0.60, 1.0))
 ```
 
-That cured the blue and still isn't the colour the rig asked for. `SetLightColor` has a second parameter, `bSRGB`, which defaults to true (`LightComponent.h:296`), and the function stores `NewLightColor.ToFColor(bSRGB)` (`LightComponent.cpp:1132`). So 0.82 and 0.60 are taken as linear and encoded to sRGB, which comes out at about (255, 234, 203): warm, but a good deal paler than 255, 209, 153. To store those bytes, turn the conversion off; `ToFColor(false)` is a rounded quantise (`Color.h:867`), so the values are just the bytes over 255. Keeping the default and passing the linear equivalents, 1.0, 0.638 and 0.319, lands on the same bytes. Both are from source and arithmetic, not run:
+That cured the blue and still isn't the colour the rig asked for. `SetLightColor` has a second parameter, `bSRGB`, which defaults to true (`LightComponent.h:296`), and the function stores `NewLightColor.ToFColor(bSRGB)` (`LightComponent.cpp:1132`). So 0.82 and 0.60 are taken as linear and encoded to sRGB, which comes out at about (255, 234, 203): warm, but a good deal paler than 255, 209, 153. To store those bytes, turn the conversion off; `ToFColor(false)` is a rounded quantise (`Color.h:867`), so the values are just the bytes over 255. Keeping the default and passing the linear equivalents, 1.0, 0.638 and 0.319, lands on the same bytes. Either way it's from source and arithmetic, not run:
 
 ```python
 light.set_light_color(unreal.LinearColor(1.0, 0.82, 0.60, 1.0), False)
@@ -66,7 +66,7 @@ Writing the str-keyed dict back with `set_editor_property` works.
 
 ## 23. LODs built from mesh descriptions ignore the triangles you authored
 
-Trees I'd had authored at 792, 442, 196 and 152 triangles shipped at 792, 396, 198 and 99, exact halves of LOD 0. A prop came out 39999, 20000, 9999, 4999 against 39999, 12000, 3499, 899, each within one triangle of 0.5, 0.25 and 0.125 of LOD 0. Grass blades meant to be 49, 15, 4 shipped 49, 49, 49, which isn't halving at all; why those didn't reduce I don't know, and the fix below sorted them out with the rest. All of them were built in C++ from mesh descriptions.
+Trees I'd had authored at 792, 442, 196 and 152 triangles shipped at 792, 396, 198 and 99, exactly a half, a quarter and an eighth of LOD 0. A prop came out 39999, 20000, 9999, 4999 against 39999, 12000, 3499, 899, each within one triangle of 0.5, 0.25 and 0.125 of LOD 0. Grass blades meant to be 49, 15, 4 shipped 49, 49, 49, which isn't halving at all; why those didn't reduce I don't know, and the fix below sorted them out with the rest. All of them were built in C++ from mesh descriptions.
 
 ```cpp
 // Engine/Private/StaticMesh.cpp:5995
