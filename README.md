@@ -1,6 +1,6 @@
 # Unreal Engine 5.8 agent traps: six of 47
 
-These are six entries from a guide of 47, written after four months (August to November 2026) of driving Unreal Engine 5.8 headless with a coding agent on one Windows 11 PC. Engine causes are quoted by file and line from the 5.8.3 launcher source (changelist 58210709), and "from source, not run" marks something I read in the engine but never ran. The full guide is [Forty-seven traps, most of them silent: Unreal Engine 5.8 driven by a coding agent on Windows](https://tegridyreporanch.gumroad.com/l/ue5-ai-agent-traps).
+I spent August to November 2026 building two games in Unreal Engine 5.8 by driving a coding agent, with the editor running headless on one Windows 11 PC. The 47 things that went wrong became a guide, and these are six of them. When the cause is in the engine I quote the lines that decide it, by file and line, from the 5.8.3 launcher source (changelist 58210709). Where I only read something in the source and never ran it, I say so. The full guide is [Forty-seven traps, most of them silent: Unreal Engine 5.8 driven by a coding agent on Windows](https://tegridyreporanch.gumroad.com/l/ue5-ai-agent-traps).
 
 ## 16. The cook fails with exit 25 after cooking every asset
 
@@ -37,13 +37,13 @@ G, R and A follow in that order. The struct has no custom make function in 5.8, 
 light.set_light_color(unreal.LinearColor(1.0, 0.82, 0.60, 1.0))
 ```
 
-That cured the blue and still isn't the colour the rig asked for. `SetLightColor` has a second parameter, `bSRGB`, which defaults to true (`LightComponent.h:296`), and the function stores `NewLightColor.ToFColor(bSRGB)` (`LightComponent.cpp:1132`). So 0.82 and 0.60 are taken as linear and encoded to sRGB, which comes out at about (255, 234, 203): warm, but a good deal paler than 255, 209, 153. To store those bytes, turn the conversion off; `ToFColor(false)` is a rounded quantise (`Color.h:867`), so the values are just the bytes over 255. Keeping the default and passing the linear equivalents, 1.0, 0.638 and 0.319, lands on the same bytes. Either way it's from source and arithmetic, not run:
+That cured the blue and still isn't the colour the rig asked for. `SetLightColor` has a second parameter, `bSRGB`, which defaults to true (`LightComponent.h:296`), and the function stores `NewLightColor.ToFColor(bSRGB)` (`LightComponent.cpp:1132`). So 0.82 and 0.60 are taken as linear and encoded to sRGB, which comes out at about (255, 234, 203). Warm, but a good deal paler than 255, 209, 153. To store those bytes, turn the conversion off. `ToFColor(false)` is a rounded quantise (`Color.h:867`), so the values are just the bytes over 255. Keeping the default and passing the linear equivalents, 1.0, 0.638 and 0.319, lands on the same bytes. I got both of those from the source and some arithmetic and haven't run either:
 
 ```python
 light.set_light_color(unreal.LinearColor(1.0, 0.82, 0.60, 1.0), False)
 ```
 
-Keyword arguments on `unreal.Color` should be safe as well, since the parameters are named after the properties (from source, not run).
+Keyword arguments on `unreal.Color` should be safe as well, since the parameters are named after the properties, but I haven't tried that either.
 
 ## 22. dict.pop and "in" silently miss on a map read from a property
 
@@ -56,7 +56,7 @@ if (!PyConversion::Nativize(InOther, Other, PyConversion::ESetErrorState::No))
 const PyUtil::FPyHashType PyHash = (PyUtil::FPyHashType)GetTypeHash(InSelf->Value);
 ```
 
-Comparison converts the other side, so `unreal.Name("x") == "x"` is true. The hash is the FName's, not Python's hash of the string. Two objects that compare equal and hash differently never meet in a dict, so `pop` and `in` both miss and neither complains. The keys get normalised on the way in:
+Comparison converts the other side, so `unreal.Name("x") == "x"` is true. But the hash is the FName's own rather than Python's hash of the string, and two objects that compare equal and hash differently never meet in a dict. So `pop` and `in` both miss, and neither complains. I normalise the keys on the way in:
 
 ```python
 d = {str(k): v for k, v in (asset.get_editor_property("clips") or {}).items()}
@@ -66,7 +66,7 @@ Writing the str-keyed dict back with `set_editor_property` works.
 
 ## 23. LODs built from mesh descriptions ignore the triangles you authored
 
-Trees I'd had authored at 792, 442, 196 and 152 triangles shipped at 792, 396, 198 and 99, exactly a half, a quarter and an eighth of LOD 0. A prop came out 39999, 20000, 9999, 4999 against 39999, 12000, 3499, 899, each within one triangle of 0.5, 0.25 and 0.125 of LOD 0. Grass blades meant to be 49, 15, 4 shipped 49, 49, 49, which isn't halving at all; why those didn't reduce I don't know, and the fix below sorted them out with the rest. All of them were built in C++ from mesh descriptions.
+Trees I'd had authored at 792, 442, 196 and 152 triangles shipped at 792, 396, 198 and 99, exactly a half, a quarter and an eighth of LOD 0. A prop authored at 39999, 12000, 3499 and 899 came out at 39999, 20000, 9999 and 4999, each within one triangle of 0.5, 0.25 and 0.125 of LOD 0. Grass blades meant to be 49, 15 and 4 shipped as 49, 49 and 49, which isn't halving at all. I don't know why those didn't reduce, but the fix below sorted them out with the rest. All of them were built in C++ from mesh descriptions.
 
 ```cpp
 // Engine/Private/StaticMesh.cpp:5995
@@ -115,9 +115,9 @@ if (FPackageName::DoesPackageExist(ObjectPath))
 }
 ```
 
-(One string in the source; I've split it to fit, typo included.) The check is against the package on disk, and in the commandlet an in-editor `delete_asset` of the map left the `.umap` file there, so the next run refused as well. The generator deletes the `.umap` from disk before the editor process starts and raises if `new_level` returns False.
+(It's one string in the source. I split it to fit and kept the typo.) The check is against the package on disk, and in the commandlet an in-editor `delete_asset` of the map left the `.umap` file there, so the next run refused as well. The generator deletes the `.umap` from disk before the editor process starts and raises if `new_level` returns False.
 
-`EditorAssetLibrary.duplicate_asset(src, dst)` failed with "The AssetData ... could not be found in the Asset Registry." By path, it resolves the source with a registry query (`EditorAssetSubsystem.cpp:951`, landing on the lookup at line 85). The pythonscript commandlet isn't on the list of commandlets that search all assets at start (`AssetRegistry.cpp:11135`; the list is `CommandletsUsingAR` at `BaseEngine.ini:2979`), so what the registry knows when a script runs depends on what has been scanned by then. I hit it on an `/Engine` asset and assumed engine content was special; nothing in the source says so. Loading the object skips the registry:
+`EditorAssetLibrary.duplicate_asset(src, dst)` failed with "The AssetData ... could not be found in the Asset Registry." By path, it resolves the source with a registry query (`EditorAssetSubsystem.cpp:951`, landing on the lookup at line 85). The pythonscript commandlet isn't on the list of commandlets that search all assets at start (`AssetRegistry.cpp:11135`, with the list itself, `CommandletsUsingAR`, at `BaseEngine.ini:2979`), so what the registry knows when a script runs depends on what has been scanned by then. I hit it on an `/Engine` asset and assumed engine content was special, but nothing in the source says it is. Loading the object skips the registry:
 
 ```python
 src = unreal.load_asset(SRC)
@@ -135,7 +135,7 @@ if not c.set_static_mesh(sm):
 
 ## 35. "The process cannot access the file because it is being used by another process" on a log
 
-A long job appended progress lines to a log with `Add-Content`, and the agent watched the log with `tail -F` from Git Bash. Every append after that failed with an IOException. The job kept running, and the "done" line the next step was waiting for never got written. The explanation I accepted at the time was that msys `tail` opens the file without write sharing. It doesn't hold up:
+A long job appended progress lines to a log with `Add-Content`, and the agent watched the log with `tail -F` from Git Bash. Every append after that failed with an IOException. The job kept running, and the "done" line the next step was waiting for never got written. At the time I put it down to msys `tail` opening the file without write sharing, and I was wrong about that.
 
 | Writer | Reader holding the file | Result |
 | --- | --- | --- |
@@ -145,9 +145,9 @@ A long job appended progress lines to a log with `Add-Content`, and the agent wa
 | Add-Content, PowerShell 5.1 | .NET FileStream opened Read, sharing ReadWrite | IOException |
 | Add-Content, PowerShell 7.6.10 | same FileStream | OK |
 
-Re-run against scratch files with Windows PowerShell 5.1.26100.9818, PowerShell 7.6.10 and Git for Windows 2.55.0.
+I re-ran it against scratch files with Windows PowerShell 5.1.26100.9818, PowerShell 7.6.10 and Git for Windows 2.55.0.
 
-A reader that explicitly shares read and write still breaks it, and a different append call from the same 5.1 process works under `tail`. It's `Add-Content` in Windows PowerShell 5.1 that won't open a file something else has open for reading. `tail` was the bystander. Writers that have to stay on 5.1 append like this:
+A reader that explicitly shares read and write still breaks it, and a different append call from the same 5.1 process works fine under `tail`. So it's `Add-Content` in Windows PowerShell 5.1 that won't open a file something else has open for reading, and `tail` was only ever a bystander. Writers that have to stay on 5.1 can append like this:
 
 ```powershell
 [IO.File]::AppendAllText($log, $line + [Environment]::NewLine)
@@ -241,4 +241,4 @@ The other 41, with the scripts and code files that go with them, are in the full
 
 ## License
 
-The text is CC BY 4.0 and the code snippets are MIT; the lines quoted from Unreal Engine source are Epic's and aren't covered by either. Details in [LICENSE](LICENSE).
+The text is CC BY 4.0 and the code snippets are MIT. The lines quoted from Unreal Engine source are Epic's and aren't covered by either. Details in [LICENSE](LICENSE).
